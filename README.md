@@ -1,48 +1,73 @@
-# bytefifo – Linux character device driver
+# Linux FIFO Character Device Driver
 
-A Linux kernel module that creates `/dev/bytefifo`, a character device backed by a FIFO buffer in the kernel. Bytes written to the device are read back in the same order, and the driver handles the cases a real device driver has to handle: blocking and non-blocking I/O, `poll`/`select`, `ioctl` commands, and several processes using the device at the same time.
+This project implements a **Linux kernel module** that creates a **character device**, `/dev/bytefifo`. Everything written to the device is stored in a **FIFO buffer** inside the kernel and can be read back in the same order, like a pipe between programs.
 
-![driver](https://github.com/dumitrubogdan03/linux-fifo-driver/actions/workflows/driver.yml/badge.svg)
+## Features
 
-## What it does
+- ✅ Write bytes to `/dev/bytefifo` and read them back in the same order
+- ✅ **Blocking I/O**: reading waits for data, writing waits for free space
+- ✅ **Non-blocking I/O**: with `O_NONBLOCK`, the calls return immediately with `EAGAIN`
+- ✅ **poll / select** support, to know when the device can be read or written
+- ✅ **ioctl** commands to clear the buffer and check how full it is
+- ✅ Safe use from several programs at the same time
+- ✅ Automated tests that run on every push with GitHub Actions
 
-| Call | Behaviour |
+## How It Works
+
+1. When the module is loaded, it registers a character device and the system creates `/dev/bytefifo`.
+2. A program writes data to the device, and the driver copies it into a FIFO buffer (4096 bytes by default).
+3. Another program reads from the device and gets the oldest data first.
+4. If the buffer is empty, the reader sleeps until new data arrives. If the buffer is full, the writer sleeps until space is freed.
+5. A mutex protects the buffer, so two programs cannot change it at the same time.
+
+## Programming Language and Concepts
+
+- **Programming Language:** C (Linux kernel), Python (tests)
+- **Kernel concepts:**
+  - **Character device:** `alloc_chrdev_region`, `cdev`, `class_create`, `device_create`
+  - **Buffer:** the kernel `kfifo`
+  - **Synchronization:** mutex
+  - **Sleeping and waking up:** wait queues
+  - **Communication with user space:** `read`, `write`, `poll`, `ioctl`
+- **Testing:** pytest, GitHub Actions
+
+## ioctl Commands
+
+| Command | What it does |
 |---|---|
-| `write()` | copies the bytes into the FIFO. If it is full, it sleeps until a reader frees space, or returns `EAGAIN` with `O_NONBLOCK`. If only part fits, it returns the number of bytes copied |
-| `read()` | returns the oldest bytes. If the FIFO is empty, it sleeps until a writer adds data, or returns `EAGAIN` with `O_NONBLOCK` |
-| `poll()` | `POLLIN` when there is data to read, `POLLOUT` when there is free space |
-| `ioctl(BYTEFIFO_CLEAR)` | empties the FIFO and wakes up the sleeping writers |
-| `ioctl(BYTEFIFO_GET_USED)` | bytes waiting to be read |
-| `ioctl(BYTEFIFO_GET_SIZE)` | capacity of the FIFO |
+| `BYTEFIFO_CLEAR` | Empties the buffer |
+| `BYTEFIFO_GET_USED` | Returns how many bytes are waiting to be read |
+| `BYTEFIFO_GET_SIZE` | Returns the size of the buffer |
 
-The capacity is a module parameter: `sudo insmod bytefifo.ko buffer_size=8192` (a power of two).
+## How to Run
 
-## How it works
-
-- **Registration:** `alloc_chrdev_region` gets a major/minor number, `cdev_add` connects it to the file operations, and `class_create` + `device_create` let udev create `/dev/bytefifo` with mode `0666`.
-- **Buffer:** the kernel's `kfifo`, with `kfifo_to_user` / `kfifo_from_user` copying directly between the FIFO and user memory.
-- **Locking:** a mutex protects the FIFO. It is released before sleeping, otherwise a sleeping reader would keep the lock and no writer could add data.
-- **Sleeping:** two wait queues, one for readers waiting for data and one for writers waiting for space. A read wakes the writers, and a write wakes the readers.
-- **Cleanup:** if a step of `module_init` fails, the previous steps are undone in reverse order.
-
-## Build and run
+1. Use a Linux machine (Ubuntu, a virtual machine or a Raspberry Pi).
+2. Install the kernel headers and build the module:
 
 ```bash
-sudo apt install linux-headers-$(uname -r)    # on a Raspberry Pi: raspberrypi-kernel-headers
+sudo apt install linux-headers-$(uname -r)
 make
-sudo insmod bytefifo.ko
-echo hello > /dev/bytefifo
-cat /dev/bytefifo                              # prints hello, then waits for more data (Ctrl+C)
-sudo rmmod bytefifo
 ```
 
-## Tests
+3. Load the module and try it:
 
-`tests/test_bytefifo.py` checks the driver from user space with pytest: order of the bytes, partial reads, short writes when the FIFO is full, `EAGAIN` in non-blocking mode, `poll` events, a blocking read that wakes up when another thread writes, and the `ioctl` commands.
+```bash
+sudo insmod bytefifo.ko
+echo hello > /dev/bytefifo
+cat /dev/bytefifo
+```
+
+4. Run the tests:
 
 ```bash
 pip install pytest
 pytest tests -v
 ```
 
-On every push, GitHub Actions builds the module against the kernel of the runner, loads it, runs the tests and unloads it.
+5. Remove the module:
+
+```bash
+sudo rmmod bytefifo
+```
+
+The buffer size can be changed when loading the module: `sudo insmod bytefifo.ko buffer_size=8192`.
