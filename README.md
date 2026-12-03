@@ -2,6 +2,8 @@
 
 This project implements a **Linux kernel module** that creates a **character device**, `/dev/bytefifo`. Everything written to the device is stored in a **FIFO buffer** inside the kernel and can be read back in the same order, like a pipe between programs.
 
+I made this project to understand how a driver works inside the Linux kernel. The driver is built and tested automatically on Ubuntu with GitHub Actions, every time I push code.
+
 ## Features
 
 - Write bytes to `/dev/bytefifo` and read them back in the same order

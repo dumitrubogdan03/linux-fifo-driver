@@ -10,9 +10,10 @@ import pytest
 
 DEVICE = "/dev/bytefifo"
 
-pytestmark = pytest.mark.skipif(not os.path.exists(DEVICE), reason="bytefifo module is not loaded")
+pytestmark = pytest.mark.skipif(not os.path.exists(DEVICE), reason="bytefifo module is not loaded")  # the tests are skiped if the driver is not loaded
 
 
+# the ioctl numbers are made the same way as the _IO and _IOR macros from the kernel
 def ioc(direction, type_char, number, size):
     return (direction << 30) | (size << 16) | (ord(type_char) << 8) | number
 
@@ -29,6 +30,7 @@ def ioctl_uint(fd, command):
     return struct.unpack("I", buf)[0]
 
 
+# every test starts with an empty buffer
 @pytest.fixture
 def fd():
     fd = os.open(DEVICE, os.O_RDWR | os.O_NONBLOCK)
@@ -61,11 +63,13 @@ def test_clear_empties_the_fifo(fd):
     assert ioctl_uint(fd, BYTEFIFO_GET_USED) == 0
 
 
+# in non blocking mode, reading from an empty buffer returns an error instead of waiting
 def test_empty_fifo_nonblocking_read_raises_eagain(fd):
     with pytest.raises(BlockingIOError):
         os.read(fd, 10)
 
 
+# the buffer takes only how much fits, the rest is refused
 def test_full_fifo_accepts_only_what_fits(fd):
     size = ioctl_uint(fd, BYTEFIFO_GET_SIZE)
     assert os.write(fd, b"x" * (size + 100)) == size
@@ -85,6 +89,7 @@ def test_poll_reports_readable_only_when_there_is_data(fd):
     assert dict(poller.poll(0))[fd] & select.POLLIN
 
 
+# the read waits in the driver untill the timer writes after 0.2 seconds
 def test_blocking_read_waits_for_a_writer(fd):
     reader = os.open(DEVICE, os.O_RDONLY)
     threading.Timer(0.2, os.write, args=(fd, b"late")).start()
@@ -98,6 +103,7 @@ def test_blocking_read_waits_for_a_writer(fd):
     assert elapsed >= 0.15
 
 
+# an unknown comand must give the ENOTTY error
 def test_unknown_ioctl_is_rejected(fd):
     with pytest.raises(OSError) as error:
         fcntl.ioctl(fd, ioc(IOC_NONE, "b", 99, 0))
