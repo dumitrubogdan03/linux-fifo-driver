@@ -1,0 +1,33 @@
+name: driver
+
+on: [push, pull_request]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the kernel headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y linux-headers-$(uname -r)
+
+      - name: Build the module
+        run: make
+
+      - name: Load the module
+        run: |
+          sudo insmod bytefifo.ko
+          sudo udevadm settle
+          ls -l /dev/bytefifo
+          sudo dmesg | tail -n 3
+
+      - name: Run the tests
+        run: |
+          pip install pytest
+          pytest tests -v
+
+      - name: Unload the module
+        if: always()
+        run: sudo rmmod bytefifo || true
