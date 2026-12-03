@@ -4,13 +4,13 @@ This project implements a **Linux kernel module** that creates a **character dev
 
 ## Features
 
-- ✅ Write bytes to `/dev/bytefifo` and read them back in the same order
-- ✅ **Blocking I/O**: reading waits for data, writing waits for free space
-- ✅ **Non-blocking I/O**: with `O_NONBLOCK`, the calls return immediately with `EAGAIN`
-- ✅ **poll / select** support, to know when the device can be read or written
-- ✅ **ioctl** commands to clear the buffer and check how full it is
-- ✅ Safe use from several programs at the same time
-- ✅ Automated tests that run on every push with GitHub Actions
+- Write bytes to `/dev/bytefifo` and read them back in the same order
+- **Blocking I/O**: reading waits for data, writing waits for free space
+- **Non-blocking I/O**: with `O_NONBLOCK`, the calls return immediately with `EAGAIN`
+- **poll / select** support, to know when the device can be read or written
+- **ioctl** commands to clear the buffer and check how full it is
+- Safe use from several programs at the same time
+- Automated tests that run on every push with GitHub Actions
 
 ## How It Works
 
